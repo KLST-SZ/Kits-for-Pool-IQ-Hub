@@ -155,6 +155,12 @@ class PoolIQPanel extends HTMLElement {
       this._hass
         .callService("select", "select_option", { entity_id: entity, option })
         .catch((e) => this._fail(entity, e));
+    } else if (action === "effect" && entity && el.dataset.effect) {
+      this._mark(entity);
+      this._hass
+        .callService("light", "turn_on", { entity_id: entity, effect: el.dataset.effect })
+        .then(() => { this._busy.delete(entity); this._sig = ""; this._render(); })
+        .catch((e) => this._fail(entity, e));
     } else if (action === "switch" && entity) {
       this._mark(entity);
       this._hass.callService("switch", "toggle", { entity_id: entity }).catch((e) => this._fail(entity, e));
@@ -209,11 +215,13 @@ class PoolIQPanel extends HTMLElement {
     const ids = [];
     for (const d of this._devices || []) {
       ids.push(...Object.values(d.readings));
-      for (const s of d.sockets) ids.push(s.switch, s.mode);
+      for (const s of d.sockets) ids.push(s.switch, s.mode, s.light);
     }
     const parts = ids.map((id) => {
       const st = this._st(id);
-      return st ? `${id}=${st.state}|${st.attributes.friendly_name}|${st.attributes.mode || ""}` : `${id}=?`;
+      return st
+        ? `${id}=${st.state}|${st.attributes.friendly_name}|${st.attributes.mode || ""}|${st.attributes.effect || ""}`
+        : `${id}=?`;
     });
     return JSON.stringify([
       parts, [...this._busy.keys()], this._error, this._narrow,
@@ -524,11 +532,30 @@ class PoolIQPanel extends HTMLElement {
     const timers = (sw && sw.attributes.timers) || [];
     const kind = this._isLight(name) ? "light" : "power";
 
+    const light = s.light ? this._st(s.light) : null;
+    const effects = (light && light.attributes.effect_list) || [];
+    const effect = light && light.attributes.effect;
+    const lightBusy = s.light && this._busy.has(s.light);
+
     let status = "Unavailable";
     if (!unavailable) {
       if (current === "Auto") status = `Auto · ${on ? "running on timer" : "idle"}`;
       else status = on ? "On" : "Off";
+      if (on && effect) status += ` · ${effect}`;
     }
+
+    const swatches = effects.length
+      ? `<div class="colours ${lightBusy ? "busy" : ""}" role="group" aria-label="Light colour">
+          ${effects.filter((e) => LIGHT_COLOURS[e]).map((e) => `
+            <button class="swatch ${e === effect ? "sel" : ""}" style="--sw:${LIGHT_COLOURS[e]}"
+              data-action="effect" data-entity="${esc(s.light)}" data-effect="${esc(e)}"
+              title="${esc(e)}" aria-label="${esc(e)}"></button>`).join("")}
+          ${effects.filter((e) => !LIGHT_COLOURS[e]).map((e) => `
+            <button class="show ${e === effect ? "sel" : ""}"
+              data-action="effect" data-entity="${esc(s.light)}" data-effect="${esc(e)}">${esc(e)}</button>`).join("")}
+        </div>`
+      : "";
+    const glow = on && effect && LIGHT_COLOURS[effect] ? `style="--c:${LIGHT_COLOURS[effect]}"` : "";
 
     const seg = s.mode
       ? `<div class="seg" role="group" aria-label="Mode">${MODES.map(
@@ -540,7 +567,7 @@ class PoolIQPanel extends HTMLElement {
       : "";
 
     return `
-      <div class="tile ${on ? "on" : ""} ${kind} ${busy ? "busy" : ""} ${unavailable ? "na" : ""}">
+      <div class="tile ${on ? "on" : ""} ${kind} ${busy ? "busy" : ""} ${unavailable ? "na" : ""}" ${glow}>
         <button class="tile-main" data-action="toggle" data-entity="${esc(s.switch)}" ${unavailable ? "disabled" : ""}>
           <span class="bubble"><ha-icon icon="${this._icon(name)}"></ha-icon></span>
           <span class="tile-text">
@@ -550,6 +577,7 @@ class PoolIQPanel extends HTMLElement {
           <span class="pill" aria-hidden="true"><span></span></span>
         </button>
         ${seg}
+        ${swatches}
         <div class="tile-foot">
           <span>${timers.length ? `Timer ${esc(timers.join(", "))}` : "No timer"}</span>
           <button class="info" data-action="more-info" data-entity="${esc(s.switch)}" aria-label="Details">
@@ -559,6 +587,12 @@ class PoolIQPanel extends HTMLElement {
       </div>`;
   }
 }
+
+// Swatch colours for light colours (shows are listed by name).
+const LIGHT_COLOURS = {
+  Aqua: "#00c4d4", Blue: "#2563ff", Green: "#1fbf5a", Gold: "#f2b705",
+  Magenta: "#e0218a", Red: "#e8262b", White: "#f4f4f4",
+};
 
 function fmtLeft(ms) {
   if (!(ms > 0)) return "0:00:00";
@@ -713,6 +747,14 @@ const STYLES = `
   @media (max-width: 520px), (min-width: 761px) and (max-width: 1180px) {
     .mcards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  .colours { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+  .swatch { width: 26px; height: 26px; border-radius: 50%; background: var(--sw);
+    border: 1px solid var(--divider-color, rgba(127,127,127,.35)); flex: none; }
+  .swatch.sel { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
+  .show { font-size: 12px; padding: 4px 9px; border-radius: 13px; text-align: center;
+    border: 1px solid var(--divider-color, rgba(127,127,127,.35)); color: var(--secondary-text-color); }
+  .show.sel { color: var(--primary-text-color); border-color: var(--primary-text-color); }
+  .colours.busy { opacity: .6; pointer-events: none; }
   .ph-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 12px; }
   .mini { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1 1 140px; }
   .mini-row { display: flex; align-items: center; gap: 10px; }

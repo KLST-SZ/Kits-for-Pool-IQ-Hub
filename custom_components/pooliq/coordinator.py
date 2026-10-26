@@ -76,8 +76,8 @@ class PoolIQCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # can't stay on screen.
         #   property -> (value, give_up_at_monotonic)
         self._pending: dict[str, tuple[Any, float]] = {}
-        #   SOCKETn -> (mode, give_up_at_monotonic)
-        self._socket_hold: dict[str, tuple[str, float]] = {}
+        #   SOCKETn -> ({field: value}, give_up_at_monotonic), e.g. {"SW": "ON", "color": ..}
+        self._socket_hold: dict[str, tuple[dict[str, str], float]] = {}
         # Last properties as the unit reported them (before any held change).
         self._raw: dict[str, dict[str, Any]] = {}
         self.ph_amount: int = DEFAULT_PH_AMOUNT
@@ -274,13 +274,18 @@ class PoolIQCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Reported socket state with unconfirmed changes from HA on top."""
         shown = dict(self._sockets)
         now = time.monotonic()
-        for sock, (mode, give_up) in list(self._socket_hold.items()):
+        for sock, (held, give_up) in list(self._socket_hold.items()):
             fields = (self._sockets.get(sock) or {}).get("fields") or {}
-            if now > give_up or str(fields.get("SW", "")).upper() == mode:
+            if now > give_up:
                 del self._socket_hold[sock]
                 continue
+            pending = {k: v for k, v in held.items() if str(fields.get(k, "")).upper() != v.upper()}
+            if not pending:
+                del self._socket_hold[sock]  # the hub confirmed every held field
+                continue
+            self._socket_hold[sock] = (pending, give_up)
             cur = self._sockets.get(sock) or {"ts": 0, "fields": {}}
-            shown[sock] = {"ts": cur["ts"], "fields": {**cur["fields"], "SW": mode}}
+            shown[sock] = {"ts": cur["ts"], "fields": {**cur["fields"], **pending}}
         return shown
 
     def _build(self) -> dict[str, Any]:
@@ -388,14 +393,57 @@ class PoolIQCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_set_socket(self, socket: str, mode: str) -> None:
         """Show the new socket mode at once, send it, and hold it until the hub confirms."""
         socket, mode = socket.upper(), mode.upper()
-        self._socket_hold[socket] = (mode, time.monotonic() + PENDING_HOLD)
-        self._publish()
+        self._hold_socket(socket, "SW", mode)
         try:
             await self.client.async_set_socket(socket, mode)
         except (PoolIQConnectionError, PoolIQAuthError, ValueError) as err:
-            self._socket_hold.pop(socket, None)
-            self._publish()
+            self._release_socket(socket, "SW")
             raise HomeAssistantError(f"Pool IQ: could not set {socket} to {mode}: {err}") from err
+        self._expire_later()
+        self._schedule_confirm()
+
+    @callback
+    def _hold_socket(self, socket: str, field: str, value: str) -> None:
+        held, _ = self._socket_hold.get(socket, ({}, 0.0))
+        self._socket_hold[socket] = ({**held, field: value}, time.monotonic() + PENDING_HOLD)
+        self._publish()
+
+    @callback
+    def _release_socket(self, socket: str, field: str) -> None:
+        held, give_up = self._socket_hold.get(socket, ({}, 0.0))
+        held = {k: v for k, v in held.items() if k != field}
+        if held:
+            self._socket_hold[socket] = (held, give_up)
+        else:
+            self._socket_hold.pop(socket, None)
+        self._publish()
+
+    def _reported_on(self, socket: str) -> bool:
+        """Lit right now, by the hub's report: forced on, or on its timer in Auto."""
+        from .entity import socket_is_on  # entity imports this module
+
+        fields = (self._sockets.get(socket) or {}).get("fields") or {}
+        return bool(socket_is_on(fields))
+
+    async def async_set_light_color(self, socket: str, code: str) -> None:
+        """Set a light's colour or show. The hub only applies it while the light is on,
+        so a light that's off (or on its timer) is switched on first."""
+        socket = socket.upper()
+        if not self._reported_on(socket):
+            await self.async_set_socket(socket, "ON")
+            # Wait for the hub to confirm it's on (usually about a second).
+            for i in range(40):
+                if self._reported_on(socket):
+                    break
+                await asyncio.sleep(0.25)
+                if not self.push_connected and i % 6 == 5:
+                    await self.async_refresh()  # no live updates: ask every 1.5s
+        self._hold_socket(socket, "color", code)
+        try:
+            await self.client.async_write_properties({socket: f"color={code}"})
+        except (PoolIQConnectionError, PoolIQAuthError) as err:
+            self._release_socket(socket, "color")
+            raise HomeAssistantError(f"Pool IQ: could not set the colour: {err}") from err
         self._expire_later()
         self._schedule_confirm()
 

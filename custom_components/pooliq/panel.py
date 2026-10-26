@@ -129,7 +129,7 @@ def ws_list_devices(
                 continue
             if key.startswith("socket") and "_" in key:
                 sock, kind = key.split("_", 1)
-                if kind in ("switch", "mode"):
+                if kind in ("switch", "mode", "light"):
                     item = sockets.setdefault(sock.upper(), {"socket": sock.upper()})
                     item[kind] = ent.entity_id
 

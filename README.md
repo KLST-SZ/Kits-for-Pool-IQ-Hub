@@ -25,6 +25,53 @@ Every socket the controller hub reports gets two entities, named from the names 
 
 In Auto, the switch shows whether the timer currently has the socket on. The timer windows are shown as attributes. Sockets appear once the hub has reported them; if one is missing after setup, toggle it once in the Pool IQ app and it will show up within a polling interval.
 
+### Pool and spa lights
+
+Sockets set up as a light in the Pool IQ Hub app also get a Home Assistant **light**, using the light type chosen in the app:
+
+- **Aqua-Quip InstaTouch:** on/off plus colours (Aqua, Blue, Green, Gold, Magenta, Red, White) and shows (Seaside, Slow scroll, Fast scroll, Fireworks, Disco, Flash). This profile also works well with Waterco lights.
+- **Other light types** (Aqua-Quip, Aquatight, Aquatight Supa Nova, Astral Pool, Jandy, Mod-Lite, Neptune, PAL, Spa Electrics, Spa Electrics Multi-Plus): on/off for now. Their colour lists can be added once captured.
+
+The hub only changes colour while the light is on, so choosing a colour for a light that's off turns it on first. On the Pool IQ Hub page, each light tile has colour swatches and show buttons.
+
+Colours work in automations. For example, turn the pool light red when the chlorinator reports a fault:
+
+```yaml
+automation:
+  - alias: Pool light red on a pool fault
+    triggers:
+      - trigger: state
+        entity_id: sensor.pool_iq_chlorinator_status
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.state not in ['OK', 'unknown', 'unavailable'] }}"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.pool_iq_controller_pool_light
+        data:
+          effect: Red
+```
+
+Or show green when the pool reaches 28°C:
+
+```yaml
+automation:
+  - alias: Pool light green at temperature
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.pool_iq_controller_pool_temperature
+        above: 27.9
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.pool_iq_controller_pool_light
+        data:
+          effect: Green
+```
+
+(Entity IDs depend on your device names; check yours under Settings → Devices & services → Pool IQ Hub.)
+
 ### Chlorinator control
 
 When the device is a salt chlorinator (it reports an output setpoint), it gets:

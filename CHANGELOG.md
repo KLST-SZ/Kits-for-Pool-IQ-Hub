@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.12
+
+- **Pool and spa light colours.** Lights now appear as Home Assistant lights with their colours and shows, using the light type chosen in the Pool IQ Hub app. Aqua-Quip InstaTouch is supported: Aqua, Blue, Green, Gold, Magenta, Red, White, plus Seaside, Slow scroll, Fast scroll, Fireworks, Disco and Flash. Other light types get on/off until their colour lists are added.
+- Choosing a colour for a light that's off turns it on first, since the hub only changes colour while the light is on.
+- Colour swatches and show buttons on each light tile on the Pool IQ Hub page; the tile glows in the current colour.
+- Use colours in automations, for example a red pool light on a fault. Examples in the README.
+
 ## 0.4.11
 
 - **Changes made in Home Assistant can no longer bounce back or show a false state.** A change now shows the instant you tap it, before the cloud answers, and is held until the unit reports that same value. A stale report arriving in the meantime is ignored. If the unit hasn't confirmed within 20 seconds, Home Assistant shows what the unit actually reported, so a command that didn't take effect can't stay on screen. If the cloud rejects a command, the control goes straight back and an error is shown.

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "pooliq"
-VERSION = "0.4.11"
+VERSION = "0.4.12"
 
 # JetLinks backend the Pool IQ app talks to.
 DEFAULT_HOST = "http://47.236.42.212:8850"
@@ -20,7 +20,7 @@ CONF_DEVICE_ID = "device_id"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_SHOW_PANEL = "show_panel"
 
-PLATFORMS = ["sensor", "binary_sensor", "switch", "select", "number", "button"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "select", "number", "button", "light"]
 
 # Chlorinator faults. The unit reports one number made of flags added together
 # (one flag per fault), so several faults at once arrive as their sum,
@@ -61,3 +61,30 @@ def fault_text(code) -> str | None:
     if faults is None:
         return None
     return ", ".join(faults) if faults else "OK"
+
+
+# Pool light types ("light type" in the Pool IQ Hub app, reported as the socket's
+# "manufacturer"). Each maps the colour/show code the hub takes to a name.
+# A colour only takes effect while the light is on.
+LIGHT_PROFILES: dict[str, dict[str, str]] = {
+    "AQUAQUIP_INS": {  # Aqua-Quip InstaTouch
+        "L2_AQUA": "Aqua",
+        "L2_BLUE": "Blue",
+        "L2_GREEN": "Green",
+        "L2_GOLD": "Gold",
+        "L2_MAGENTA": "Magenta",
+        "L2_RED": "Red",
+        "L2_WHITE": "White",
+        "L2_SEASIDE": "Seaside",
+        "L2_SLOW_SCROLL": "Slow scroll",
+        "L2_FAST_SCROLL": "Fast scroll",
+        "L2_FIREWORKS": "Fireworks",
+        "L2_DISCO": "Disco",
+        "L2_FLASH": "Flash",
+    },
+}
+# Light types in the app, by the name the hub reports (for showing which one is set).
+LIGHT_TYPE_NAMES: dict[str, str] = {
+    "AQUAQUIP_INS": "Aqua-Quip InstaTouch",
+    "SINGLE_COLOUR": "Single colour",
+}

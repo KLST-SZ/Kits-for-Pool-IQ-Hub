@@ -2,7 +2,7 @@
 
 A custom integration that brings your Pool IQ Hub devices into Home Assistant. A controller hub gives you water temperatures and on/off/auto control of everything plugged into it (filter pump, lights, blowers, jet pump). A salt chlorinator gives you salt level, output, cell status, power pack temperature and full chlorinator control. Other Pool IQ Hub devices appear with the readings they report.
 
-The Pool IQ app has no official Home Assistant integration. This talks to the same cloud backend the app uses (`47.107.254.12:8850` for REST, `47.107.254.12:9220` for live WebSocket), authenticating with a `thirdSession` shared from the companion app and subscribing to each device's live reports over the app's WebSocket channel. Changes made in the app or on the unit appear within a second; if the live channel drops, it reconnects automatically.
+The Pool IQ app has no official Home Assistant integration. This talks to the same cloud backend the app uses (`47.236.42.212:8850` for REST, `47.107.254.12:9220` for live WebSocket), authenticating with a `thirdSession` shared from the companion app and subscribing to each device's live reports over the app's WebSocket channel. Changes made in the app or on the unit appear within a second; if the live channel drops, it reconnects automatically.
 
 > **New installing this?** See [INSTALL.md](INSTALL.md) for a step-by-step guide with screenshots.
 

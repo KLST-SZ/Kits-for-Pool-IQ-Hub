@@ -12,7 +12,7 @@ from __future__ import annotations
 
 # 集成的 domain，必须与 manifest.json 中的 domain 一致，也是配置文件/URL 的命名空间
 DOMAIN = "kits_for_pool_iq_hub"
-VERSION = "0.4.16"
+VERSION = "0.4.17"
 
 # Pool IQ App 使用的云端后端地址（HTTP 明文，是厂商的设计）。
 # REST 走 8850，实时 WebSocket 走 9220；用户一般不要改。

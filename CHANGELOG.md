@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.17
+
+- **Progress page for share-link setup.** Opening the share link now shows a live progress page instead of a blank loading screen: it verifies the credential, reports how many devices were found, and adds them one by one with a progress bar, the current device name, and how many remain.
+- **Integration icon.** Added brand icons (`brand/icon.png`, `brand/icon@2x.png`) shown in Home Assistant and Marketplace.
+- **English UI copy.** All user-facing text is now in English.
+- **Maintainer updated** to `@KLST-SZ`.
+
 ## 0.4.16
 
 - **Renamed to Kits for Pool IQ Hub.** The integration domain and folder are now `kits_for_pool_iq_hub`, the share endpoint is `/api/kits_for_pool_iq_hub/share`, and the repository moved to `KLST-SZ/Kits-for-Pool-IQ-Hub`. This is a fresh install: remove any previous `pooliq` installation and config entries first.

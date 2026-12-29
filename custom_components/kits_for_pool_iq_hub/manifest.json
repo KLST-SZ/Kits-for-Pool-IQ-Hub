@@ -16,5 +16,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/KLST-SZ/Kits-for-Pool-IQ-Hub/issues",
   "requirements": [],
-  "version": "0.4.16"
+  "version": "0.4.17"
 }

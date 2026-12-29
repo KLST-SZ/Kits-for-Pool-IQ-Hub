@@ -1,4 +1,8 @@
-"""Select platform: On / Off / Auto mode per Pool IQ socket."""
+"""Select 平台：每个插座的 On / Off / Auto 模式选择，以及盐氯机的选择项。
+
+Auto 模式把插座交还给设备内置定时器（等同于 App 里的「关」）；
+On/Off 是强制通电/断电。插座实体同样是动态补建的。
+"""
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
@@ -12,6 +16,7 @@ from .chlorinator import chlor_selects
 from .coordinator import PoolIQCoordinator
 from .entity import PoolIQSocketEntity, socket_display_name
 
+# HA 显示名 → 写入设备的 SW 值；REVERSE 是反向映射
 OPTIONS = {"On": "ON", "Off": "OFF", "Auto": "AUTO"}
 REVERSE = {v: k for k, v in OPTIONS.items()}
 
@@ -22,6 +27,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: PoolIQCoordinator = hass.data[DOMAIN][entry.entry_id]
+    # 盐氯机的选择器（电源模式、定时周期、工作模式等）
     async_add_entities(chlor_selects(coordinator))
     known: set[str] = set()
 
@@ -37,11 +43,11 @@ async def async_setup_entry(
 
 
 class PoolIQSocketMode(PoolIQSocketEntity, SelectEntity):
-    """Auto hands the socket back to its built-in timer."""
+    """插座模式选择；Auto 把插座交还给内置定时器。"""
 
     _attr_options = list(OPTIONS)
     _attr_icon = "mdi:timer-cog-outline"
-    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_category = EntityCategory.CONFIG  # 归入「配置」类，不占主状态区
 
     def __init__(self, coordinator: PoolIQCoordinator, socket: str) -> None:
         super().__init__(coordinator, socket, "mode")

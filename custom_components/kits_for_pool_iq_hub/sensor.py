@@ -1,4 +1,12 @@
-"""Sensor platform for Pool IQ."""
+"""Sensor 平台：把设备上报的各种读数暴露为 Home Assistant 传感器。
+
+分为两组：
+- SENSORS：通用读数（水温、盐度、实际输出、工作模式、故障码、诊断信息等）；
+- CHLORINATOR_SENSORS：仅当设备上报了相应属性时才创建的盐氯机专用读数。
+
+每个读数由一个 PoolIQSensorDescription（数据描述）定义如何取值、缩放、映射，
+PoolIQSensor 类按这个描述从协调器数据里计算出最终状态值。
+"""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -29,40 +37,43 @@ from .entity import PoolIQEntity
 
 @dataclass(frozen=True, kw_only=True)
 class PoolIQSensorDescription(SensorEntityDescription):
-    """Sensor description with an optional divisor for scaled integers."""
+    """传感器描述，附加了适合本设备协议的取值规则。"""
 
-    # The device reports some values multiplied by 10 (e.g. WaterTemp 368 = 36.8).
+    # 设备把某些值放大 10 倍上报（如 WaterTemp 368 表示 36.8℃），读取时除以该值
     divide: float = 1.0
-    # "number" uses numberValue (numeric props); "text" uses value (enum/string).
+    # "number" 用 numberValue（数值型属性）；"text" 用 value（枚举/字符串型）
     source: str = "number"
-    # Optional friendly names for reported codes, e.g. {"NULL": "Normal"}.
+    # 可选：把上报代码翻译成友好名称，例如 {"NULL": "Normal"}
     value_map: dict[str, str] | None = None
-    # Optional computed value from all properties (used for timer windows).
+    # 可选：从全部属性计算出的值（用于定时窗口这类派生的读数）
     value_fn: Callable[[dict[str, Any]], Any] | None = None
-    # Only create the entity when the device reports this property.
+    # 仅当设备上报了这个属性时才创建该实体
     requires: str | None = None
-    # Property to read when it differs from the key (key also forms the unique id).
+    # 当读取的属性名与 key 不同时指定（key 同时用于构造 unique_id）
     prop: str | None = None
 
 
 def _epoch(value):
+    """把 Unix 时间戳（秒）转为 UTC datetime，供 HA 的时间戳传感器显示倒计时。"""
     if not isinstance(value, (int, float)):
         return None
     from datetime import datetime, timezone
     return datetime.fromtimestamp(value, tz=timezone.utc)
 
 
+# 温度探针的读数属性 → 探针名称属性（设备允许给两个探针自定义标签）
 TEMP_LABELS = {"WaterTemp": "TempNameA", "WaterTempB": "TempNameB"}
 
+# 通用传感器定义表
 SENSORS: tuple[PoolIQSensorDescription, ...] = (
-    # --- Primary readings ---
+    # --- 主要读数 ---
     PoolIQSensorDescription(
         key="WaterTemp",
         name="Water temperature A",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        divide=10.0,
+        divide=10.0,  # 上报值 ×10
     ),
     PoolIQSensorDescription(
         key="WaterTempB",
@@ -106,9 +117,9 @@ SENSORS: tuple[PoolIQSensorDescription, ...] = (
         native_unit_of_measurement="ppm",
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:water-opacity",
-        entity_registry_enabled_default=False,
+        entity_registry_enabled_default=False,  # 默认禁用，需要用户手动启用
     ),
-    # --- Modes / status (text) ---
+    # --- 模式 / 状态（文本型）---
     PoolIQSensorDescription(
         key="WorkMode", name="Work mode", source="text", icon="mdi:cog-outline",
         value_map={"NULL": "Normal", "SPA": "Spa", "WINTER": "Winter", "BOOST": "Boost",
@@ -127,7 +138,7 @@ SENSORS: tuple[PoolIQSensorDescription, ...] = (
         icon="mdi:swap-horizontal",
         entity_registry_enabled_default=False,
     ),
-    # --- Diagnostics ---
+    # --- 诊断信息 ---
     PoolIQSensorDescription(
         key="WIFI_RSSI",
         name="WiFi signal",
@@ -178,6 +189,7 @@ SENSORS: tuple[PoolIQSensorDescription, ...] = (
 
 
 def _num(props: dict[str, Any], key: str) -> int | None:
+    """从属性字典中取某个整数值；取不到返回 None。"""
     item = props.get(key) or {}
     raw = item.get("numberValue", item.get("value"))
     try:
@@ -187,6 +199,7 @@ def _num(props: dict[str, Any], key: str) -> int | None:
 
 
 def _timer(n: int) -> Callable[[dict[str, Any]], Any]:
+    """生成一个计算第 n 组定时窗口（如 "08:00-16:00"）的函数。"""
     def fn(props: dict[str, Any]) -> str | None:
         parts = [_num(props, f"T{n}_{k}") for k in ("OnHH", "OnMM", "OffHH", "OffMM")]
         if any(p is None for p in parts):
@@ -198,10 +211,16 @@ def _timer(n: int) -> Callable[[dict[str, Any]], Any]:
     return fn
 
 
-# Created only on devices that report them (chlorinators).
+def _fault_status(props: dict[str, Any]) -> str | None:
+    """把 16 位报警位图翻成文字；HA 状态上限 255 字符，超出时截断。"""
+    text = fault_text((props.get("Fault") or {}).get("value"))
+    return text[:255] if text is not None else None
+
+
+# 仅在设备上报相应属性（由 requires 指定）时创建的盐氯机专用传感器
 CHLORINATOR_SENSORS: tuple[PoolIQSensorDescription, ...] = (
     PoolIQSensorDescription(
-        # When the running boost ends; HA shows it as a countdown.
+        # 增压结束时间，协调器写入 BoostEndsAt，HA 显示为倒计时
         key="boost_ends",
         requires="OutputSetPoint",
         name="Boost ends",
@@ -210,7 +229,7 @@ CHLORINATOR_SENSORS: tuple[PoolIQSensorDescription, ...] = (
         value_fn=lambda props: _epoch((props.get("BoostEndsAt") or {}).get("value")),
     ),
     PoolIQSensorDescription(
-        # The figure the unit (and the Pool IQ app) shows at the end of a salt test.
+        # 盐度测试结果：设备与 Pool IQ App 在盐测结束时显示的 ppm 数值
         key="SaltTestResult",
         requires="OutputSetPoint",
         name="Salt reading",
@@ -219,16 +238,17 @@ CHLORINATOR_SENSORS: tuple[PoolIQSensorDescription, ...] = (
         icon="mdi:shaker-outline",
     ),
     PoolIQSensorDescription(
+        # 把故障码位图翻译成可读文字（如 "LOW TDS -SEE MANUAL; LON OUT-SEE MANUAL"）
         key="fault_status",
         prop="Fault",
         requires="Fault",
         name="Status",
         source="text",
         icon="mdi:alert-circle-outline",
-        value_fn=lambda props: fault_text((props.get("Fault") or {}).get("value")),
+        value_fn=_fault_status,
     ),
     PoolIQSensorDescription(
-        # Reported in whole degrees (26 = 26°C), unlike the water probes.
+        # 电源板温度以整数度上报（26 = 26℃），与水温探针的 ×10 不同
         key="power_pack_temp",
         prop="internal_temperature",
         requires="internal_temperature",
@@ -292,7 +312,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: PoolIQCoordinator = hass.data[DOMAIN][entry.entry_id]
+    # 通用传感器全部创建
     entities = [PoolIQSensor(coordinator, desc) for desc in SENSORS]
+    # 盐氯机传感器只在其 requires 属性出现时创建
     entities += [
         PoolIQSensor(coordinator, desc)
         for desc in CHLORINATOR_SENSORS
@@ -302,7 +324,7 @@ async def async_setup_entry(
 
 
 class PoolIQSensor(PoolIQEntity, SensorEntity):
-    """A single reading from a Pool IQ device."""
+    """由描述对象定义的单个读数传感器。"""
 
     entity_description: PoolIQSensorDescription
 
@@ -311,7 +333,7 @@ class PoolIQSensor(PoolIQEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
-        # The hub labels its two temperature probes (e.g. "Spa Temp." / "Pool Temp.").
+        # 若设备给温度探针起了自定义名字（如 "Spa Temp."），用它作为实体名
         label_key = TEMP_LABELS.get(description.key)
         if label_key:
             label = self._prop_value(label_key)
@@ -321,8 +343,10 @@ class PoolIQSensor(PoolIQEntity, SensorEntity):
 
     @property
     def native_value(self):
+        """根据描述里的规则，从协调器数据计算当前读数。"""
         desc = self.entity_description
         if desc.value_fn is not None:
+            # 自定义计算函数（定时窗口、故障文字、增压倒计时等）
             return desc.value_fn((self.coordinator.data or {}).get("properties") or {})
 
         item = self._prop(desc.prop or desc.key)
@@ -335,6 +359,7 @@ class PoolIQSensor(PoolIQEntity, SensorEntity):
                 return desc.value_map.get(str(value), value)
             return value
 
+        # 数值型优先取 numberValue，没有则退回 value
         raw = item.get("numberValue")
         if raw is None:
             raw = item.get("value")
@@ -348,5 +373,5 @@ class PoolIQSensor(PoolIQEntity, SensorEntity):
         divisor = self.entity_description.divide
         if divisor and divisor != 1.0:
             return round(raw / divisor, 1)
-        # Keep whole numbers clean.
+        # 整数保持干净（去掉 .0）
         return int(raw) if raw == int(raw) else raw

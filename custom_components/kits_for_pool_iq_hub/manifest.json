@@ -1,0 +1,20 @@
+{
+  "domain": "kits_for_pool_iq_hub",
+  "name": "Kits for Pool IQ Hub",
+  "codeowners": [
+    "@JaseznBrandio"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/KLST-SZ/Kits-for-Pool-IQ-Hub",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/KLST-SZ/Kits-for-Pool-IQ-Hub/issues",
+  "requirements": [],
+  "version": "0.4.16"
+}

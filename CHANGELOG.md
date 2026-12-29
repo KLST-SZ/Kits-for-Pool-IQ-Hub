@@ -1,10 +1,19 @@
 # Changelog
 
+## 0.4.16
+
+- **Renamed to Kits for Pool IQ Hub.** The integration domain and folder are now `kits_for_pool_iq_hub`, the share endpoint is `/api/kits_for_pool_iq_hub/share`, and the repository moved to `KLST-SZ/Kits-for-Pool-IQ-Hub`. This is a fresh install: remove any previous `pooliq` installation and config entries first.
+
+## 0.4.15
+
+- **Share-link setup, no email or password.** Devices are now added by opening a share link from the companion app: `http://<your-home-assistant>:8123/api/kits_for_pool_iq_hub/share?token=<thirdSession>`. The integration validates the `thirdSession`, creates config entries for every device on the account, and shows a card-style success/expired page. Re-opening a fresh link renews existing entries in place (devices and entities are kept). The manual email/password form is removed, and the `Online`/`Fault` display and online/offline badge are retained.
+- **Online/offline badge** next to each device name, and **fault decoding** aligned with the 16-bit alarm bitmap (`DeviceFaultEnum`).
+
 ## 0.4.12
 
 - **Pool and spa light colours.** Lights now appear as Home Assistant lights with their colours and shows, using the light type chosen in the Pool IQ Hub app. Aqua-Quip InstaTouch is supported: Aqua, Blue, Green, Gold, Magenta, Red, White, plus Seaside, Slow scroll, Fast scroll, Fireworks, Disco and Flash. Other light types get on/off until their colour lists are added.
 - Choosing a colour for a light that's off turns it on first, since the hub only changes colour while the light is on.
-- Colour swatches and show buttons on each light tile on the Pool IQ Hub page; the tile glows in the current colour.
+- Colour swatches and show buttons on each light tile on the Kits for Pool IQ Hub page; the tile glows in the current colour.
 - Use colours in automations, for example a red pool light on a fault. Examples in the README.
 
 ## 0.4.11

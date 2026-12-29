@@ -1,11 +1,12 @@
-"""Chlorinator controls: power mode, output, winter/spa modes, pH dosing, boost, salt test.
+"""盐氯机控制：电源模式、输出、冬季/SPA 模式、pH 投药、增压、盐测。
 
-Each control is created only when the device reports the property it drives,
-so a Pool IQ controller without a salt cell doesn't get chlorinator entities.
-
-Settings are written exactly as the Pool IQ app writes them. Boost and the salt
-test are device functions (optionRequest with menu M4 / M10), also as the app
-sends them.
+设计要点：
+- 每个控件只在设备上报了它所驱动的属性时才创建，因此普通控制器（无盐池）
+  不会凭空出现盐氯机实体。
+- 所有设置都按 Pool IQ App 完全相同的格式写入；增压和盐测是设备功能调用
+  （optionRequest，菜单 M4 / M10），也与 App 发送的一致。
+- 本文件提供选择器(select)、数值(number)、开关(switch)、按钮(button)四类实体
+  及对应的工厂函数，由各平台文件调用。
 """
 from __future__ import annotations
 
@@ -28,17 +29,17 @@ from homeassistant.exceptions import HomeAssistantError
 from .coordinator import PoolIQCoordinator
 from .entity import PoolIQEntity
 
-# The setting that tells us a device has a salt cell.
+# 判断设备是否带盐氯机的标志属性：只要上报了 OutputSetPoint 就是盐氯机
 CHLORINATOR_MARKER = "OutputSetPoint"
 
 
-# --------------------------------------------------------------------- selects
+# --------------------------------------------------------------------- 选择器 select
 
 
 @dataclass(frozen=True, kw_only=True)
 class ChlorSelectDescription(SelectEntityDescription):
     prop: str
-    choices: dict[str, str]  # label -> value sent to the device
+    choices: dict[str, str]  # HA 显示标签 -> 写入设备的值
 
 
 CHLOR_SELECTS: tuple[ChlorSelectDescription, ...] = (
@@ -59,21 +60,21 @@ CHLOR_SELECTS: tuple[ChlorSelectDescription, ...] = (
     ),
 )
 
-
+# 工作模式显示名 → 设备上报值（NULL 表示普通模式）
 WORK_MODES = {"Normal": "NULL", "Winter": "WINTER", "Spa": "SPA"}
-# Switch property and its output setting for each special work mode.
+# 每种特殊工作模式对应的 (开关属性, 该模式输出设定值属性)
 MODE_SWITCH = {"WINTER": ("WinterMode", "WinterModeSet"), "SPA": ("SpaMode", "SpaModeSet")}
 
 
 def active_mode(coordinator: PoolIQCoordinator) -> str:
-    """NULL (normal), WINTER or SPA, from what the unit reports."""
+    """从设备上报的 WorkMode 推断当前处于 NULL(普通) / WINTER / SPA。"""
     props = (coordinator.data or {}).get("properties") or {}
     mode = str((props.get("WorkMode") or {}).get("value", "NULL")).upper()
     return mode if mode in MODE_SWITCH else "NULL"
 
 
 class WorkModeSelect(PoolIQEntity, SelectEntity):
-    """Normal / Winter / Spa. Shows the unit's reported work mode, so app changes show too."""
+    """Normal / Winter / Spa 工作模式；跟随设备上报，因此 App 端改动也能同步显示。"""
 
     _attr_icon = "mdi:pool"
     _attr_options = list(WORK_MODES)
@@ -89,7 +90,7 @@ class WorkModeSelect(PoolIQEntity, SelectEntity):
         for label, value in WORK_MODES.items():
             if raw == value:
                 return label
-        return None  # boost, salt test etc. are shown by Special mode
+        return None  # boost、盐测等特殊模式由 Special mode 传感器显示
 
     async def async_select_option(self, option: str) -> None:
         target = WORK_MODES[option]
@@ -97,15 +98,15 @@ class WorkModeSelect(PoolIQEntity, SelectEntity):
         if target == current:
             return
         props = (self.coordinator.data or {}).get("properties") or {}
-        # The output shown belongs to the old mode; let the unit's report decide it now.
+        # 切换模式时输出设定值会变，先清掉暂存的旧输出，让设备上报决定
         self.coordinator.forget_pending("OutputSetPoint", "WorkMode")
-        # Leave the current special mode first (the unit has one switch per mode).
+        # 设备为每个特殊模式各配一个开关，切换前先关掉当前模式的开关
         if current in MODE_SWITCH:
             switch, _ = MODE_SWITCH[current]
             show = {"WorkMode": "NULL"} if target == "NULL" else None
             await self.coordinator.async_write({switch: "OFF"}, show=show)
         elif target == "NULL":
-            # Unknown starting point: make sure both are off.
+            # 起点未知时，确保两个模式开关都关掉
             await self.coordinator.async_write({"WinterMode": "OFF"}, show={"WorkMode": "NULL"})
             await self.coordinator.async_write({"SpaMode": "OFF"})
         if target in MODE_SWITCH:
@@ -118,6 +119,8 @@ class WorkModeSelect(PoolIQEntity, SelectEntity):
 
 
 class ChlorSelect(PoolIQEntity, SelectEntity):
+    """由 ChlorSelectDescription 定义的普通选择实体（电源模式、定时周期）。"""
+
     entity_description: ChlorSelectDescription
 
     def __init__(self, coordinator: PoolIQCoordinator, desc: ChlorSelectDescription) -> None:
@@ -139,7 +142,7 @@ class ChlorSelect(PoolIQEntity, SelectEntity):
         )
 
 
-# --------------------------------------------------------------------- numbers
+# --------------------------------------------------------------------- 数值 number
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -185,7 +188,7 @@ CHLOR_NUMBERS: tuple[ChlorNumberDescription, ...] = (
 
 
 class ActiveOutputNumber(PoolIQEntity, NumberEntity):
-    """Output for the current work mode: normal setpoint, winter output or spa output."""
+    """当前工作模式的输出设定值：普通模式用 OutputSetPoint，冬季/SPA 用各自设定值。"""
 
     _attr_name = "Output setpoint"
     _attr_icon = "mdi:water-percent"
@@ -199,12 +202,13 @@ class ActiveOutputNumber(PoolIQEntity, NumberEntity):
         super().__init__(coordinator, "OutputSetPoint_ctl")
 
     def _setting(self) -> str:
+        """根据当前工作模式返回应读写的输出属性名。"""
         mode = active_mode(self.coordinator)
         return MODE_SWITCH[mode][1] if mode in MODE_SWITCH else "OutputSetPoint"
 
     @property
     def native_value(self) -> float | None:
-        # The unit reports the active mode's output as its setpoint (e.g. 70 in winter).
+        # 设备把当前模式的输出统一上报为 OutputSetPoint（如冬季时显示 70）
         item = self._prop("OutputSetPoint") or self._prop(self._setting()) or {}
         raw = item.get("numberValue", item.get("value"))
         try:
@@ -224,6 +228,8 @@ class ActiveOutputNumber(PoolIQEntity, NumberEntity):
 
 
 class ChlorNumber(PoolIQEntity, NumberEntity):
+    """由 ChlorNumberDescription 定义的普通数值实体。"""
+
     entity_description: ChlorNumberDescription
 
     def __init__(self, coordinator: PoolIQCoordinator, desc: ChlorNumberDescription) -> None:
@@ -244,7 +250,7 @@ class ChlorNumber(PoolIQEntity, NumberEntity):
 
 
 class BoostHours(PoolIQEntity, RestoreNumber):
-    """How long boost runs when started from Home Assistant. Stored locally."""
+    """从 Home Assistant 启动增压时的时长（小时）；值保存在 HA 本地，可重启恢复。"""
 
     _attr_name = "Boost duration"
     _attr_icon = "mdi:rocket-launch-outline"
@@ -259,7 +265,7 @@ class BoostHours(PoolIQEntity, RestoreNumber):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        last = await self.async_get_last_number_data()
+        last = await self.async_get_last_number_data()  # 恢复上次保存的时长
         if last and last.native_value:
             self.coordinator.boost_hours = int(last.native_value)
 
@@ -275,7 +281,7 @@ class BoostHours(PoolIQEntity, RestoreNumber):
 
 
 class PhAmount(PoolIQEntity, RestoreNumber):
-    """pH2 prime / demand amount in ml. Only sent when Start Prime / Demand Dosing is pressed."""
+    """pH2 投药量（mL）；只有按下「Start Prime / Demand Dosing」时才会真正下发。"""
 
     _attr_name = "pH2 Prime / Demand amount"
     _attr_icon = "mdi:beaker-outline"
@@ -299,11 +305,12 @@ class PhAmount(PoolIQEntity, RestoreNumber):
         return float(self.coordinator.ph_amount)
 
     async def async_set_native_value(self, value: float) -> None:
+        # 仅本地暂存，不写设备
         self.coordinator.ph_amount = int(value)
         self.async_write_ha_state()
 
 
-# -------------------------------------------------------------------- switches
+# -------------------------------------------------------------------- 开关 switch
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -320,6 +327,8 @@ CHLOR_SWITCHES: tuple[ChlorSwitchDescription, ...] = (
 
 
 class ChlorSwitch(PoolIQEntity, SwitchEntity):
+    """由 ChlorSwitchDescription 定义的开关（如 pH 投药开关）。"""
+
     entity_description: ChlorSwitchDescription
 
     def __init__(self, coordinator: PoolIQCoordinator, desc: ChlorSwitchDescription) -> None:
@@ -344,11 +353,11 @@ class ChlorSwitch(PoolIQEntity, SwitchEntity):
         )
 
 
-# --------------------------------------------------------------------- buttons
+# -------------------------------------------------------------------- 按钮 button
 
 
 class ChlorButton(PoolIQEntity, ButtonEntity):
-    """Runs a device function the same way the Pool IQ app does."""
+    """按 Pool IQ App 的方式调用设备功能（增压、盐测、pH 投药启停）。"""
 
     def __init__(self, coordinator: PoolIQCoordinator, desc: ButtonEntityDescription) -> None:
         super().__init__(coordinator, desc.key)
@@ -358,7 +367,7 @@ class ChlorButton(PoolIQEntity, ButtonEntity):
         key = self.entity_description.key
         hours = self.coordinator.boost_hours
         if key == "boost_start":
-            # The app opens the boost screen (menu M4) before pressing start.
+            # App 在按启动前会先打开增压屏幕（菜单 M4）
             await self.coordinator.async_invoke(
                 "optionRequest", {"menu": "M4", "button": "NULL", "param": "NULL"}
             )
@@ -378,12 +387,12 @@ class ChlorButton(PoolIQEntity, ButtonEntity):
             self.coordinator.set_boost(None)
             self.coordinator.hold("SpecMode", 0)
         elif key == "ph_start":
-            # Same as the app: sending the amount starts a dose run.
+            # 与 App 相同：写入投药量即启动一次投药
             await self.coordinator.async_write({"pHRunAtDose": self.coordinator.ph_amount})
         elif key == "ph_stop":
             await self.coordinator.async_write({"pHRunLeft": 0})
         elif key == "salt_test":
-            # Opening the salt test screen (menu M10) runs the test.
+            # 打开盐度测试屏幕（菜单 M10）即开始测试
             await self.coordinator.async_invoke(
                 "optionRequest", {"menu": "M10", "button": "NULL", "param": "NULL"}
             )
@@ -398,10 +407,11 @@ CHLOR_BUTTONS: tuple[ButtonEntityDescription, ...] = (
 )
 
 
-# ---------------------------------------------------------------- factories
+# ---------------------------------------------------------------- 工厂函数
 
 
 def is_chlorinator(coordinator: PoolIQCoordinator) -> bool:
+    """协调器是否代表一台盐氯机。"""
     return coordinator.has(CHLORINATOR_MARKER)
 
 

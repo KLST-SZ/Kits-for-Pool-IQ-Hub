@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {},
+    "error": {
+      "cannot_connect": "Could not reach the Pool IQ backend.",
+      "invalid_auth": "Credential rejected. Share a fresh link from the app.",
+      "unknown": "Unexpected error. Check the Home Assistant log."
+    },
+    "abort": {
+      "already_configured": "All devices on this account are already set up.",
+      "no_devices": "No devices were found on this account.",
+      "use_share_link": "Open the share link from the Pool IQ app to add devices automatically."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Pool IQ options",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "show_panel": "Show Kits for Pool IQ Hub in the sidebar"
+        },
+        "description": "Polling interval and whether the Pool IQ control panel appears in the Home Assistant sidebar."
+      }
+    }
+  }
+}

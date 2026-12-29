@@ -9,7 +9,7 @@
     "abort": {
       "already_configured": "All devices on this account are already set up.",
       "no_devices": "No devices were found on this account.",
-      "use_share_link": "Open the share link from the Pool IQ app to add devices automatically."
+      "use_share_link": "Open the Pool IQ App, tap Add Integration to add your devices."
     }
   },
   "options": {

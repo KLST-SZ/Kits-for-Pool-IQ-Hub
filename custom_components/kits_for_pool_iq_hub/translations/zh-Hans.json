@@ -2,24 +2,24 @@
   "config": {
     "step": {},
     "error": {
-      "cannot_connect": "无法连接到 Pool IQ 后端服务器。",
-      "invalid_auth": "凭证无效，请从配套 App 重新分享链接。",
-      "unknown": "发生意外错误，请查看 Home Assistant 日志。"
+      "cannot_connect": "Could not reach the Pool IQ backend.",
+      "invalid_auth": "Credential rejected. Share a fresh link from the app.",
+      "unknown": "Unexpected error. Check the Home Assistant log."
     },
     "abort": {
-      "already_configured": "该账号下的设备均已添加。",
-      "no_devices": "该账号下未找到任何设备。",
-      "use_share_link": "请打开配套 App 生成的分享链接，设备会自动添加。"
+      "already_configured": "All devices on this account are already set up.",
+      "no_devices": "No devices were found on this account.",
+      "use_share_link": "Open the Pool IQ App, tap Add Integration to add your devices."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Pool IQ 选项",
-        "description": "轮询间隔，以及是否在 Home Assistant 侧边栏中显示 Pool IQ 控制面板。",
+        "title": "Pool IQ options",
+        "description": "Polling interval and whether to show the Pool IQ control panel in the Home Assistant sidebar.",
         "data": {
-          "scan_interval": "轮询间隔（秒）",
-          "show_panel": "在侧边栏中显示 Kits for Pool IQ Hub"
+          "scan_interval": "Polling interval (seconds)",
+          "show_panel": "Show Kits for Pool IQ Hub in the sidebar"
         }
       }
     }
